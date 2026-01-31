@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("api", {
   getDbPath: () => ipcRenderer.invoke("db:get-path"),
+  getDefaultDbPath: () => ipcRenderer.invoke("db:get-default-path"),
   setDbPath: (filePath) => ipcRenderer.invoke("db:set-path", filePath),
   selectDbPath: () => ipcRenderer.invoke("db:select-path"),
   listRecords: (searchTerm) => ipcRenderer.invoke("records:list", searchTerm),

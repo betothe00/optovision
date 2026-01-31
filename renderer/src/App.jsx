@@ -6,10 +6,16 @@ const emptyForm = () => ({
   phone: "",
   birthDate: "",
   gender: "",
+  viewingPreference: "",
   memo: "",
-  cornealDiameter: "",
-  pupilSize: "",
-  pd: "",
+  pdDistance: "",
+  pdNear: "",
+  monoPdR: "",
+  monoPdL: "",
+  ohHeightR: "",
+  ohHeightL: "",
+  vertexDistance: "",
+  dominantEye: "",
   rxR_sph: "",
   rxR_cyl: "",
   rxR_axis: "",
@@ -18,6 +24,20 @@ const emptyForm = () => ({
   rxL_cyl: "",
   rxL_axis: "",
   rxL_add: "",
+  prevR_sph: "",
+  prevR_cyl: "",
+  prevR_axis: "",
+  prevR_add: "",
+  prevL_sph: "",
+  prevL_cyl: "",
+  prevL_axis: "",
+  prevL_add: "",
+  prevLensType: "",
+  prevLensCompany: "",
+  prevLensNotes: "",
+  newLensType: "",
+  newLensCompany: "",
+  newLensNotes: "",
   recR_sph: "",
   recR_cyl: "",
   recR_axis: "",
@@ -27,11 +47,22 @@ const emptyForm = () => ({
   recL_axis: "",
   recL_add: "",
   glare: "",
-  phoria: "",
   prism: "",
   accommodativeNearPoint: "",
-  convergenceNearPoint: "",
-  fusionalReserve: "",
+  stereoTest: "",
+  suppressionTest: "",
+  fixationDisparity: "",
+  fixationDisparityDetail: "",
+  npc: "",
+  pfvDistance: "",
+  pfvNear: "",
+  nfvDistance: "",
+  nfvNear: "",
+  acA: "",
+  distancePhoria: "",
+  nearPhoria: "",
+  coverTest: "",
+  deviationType: "",
   specialNotes: ""
 });
 
@@ -56,6 +87,13 @@ const formatAxis = (value) => {
   return `${Math.round(Number(value))}`;
 };
 
+const normalizePrismValue = (value) => {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.includes("Δ")) return trimmed;
+  return /[0-9]$/.test(trimmed) ? `${trimmed}Δ` : trimmed;
+};
+
 export default function App() {
   const [dbPath, setDbPath] = useState("");
   const [dbReady, setDbReady] = useState(false);
@@ -64,6 +102,7 @@ export default function App() {
   const [form, setForm] = useState(emptyForm());
   const [records, setRecords] = useState([]);
   const [search, setSearch] = useState("");
+  const [deviationFilter, setDeviationFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -102,26 +141,58 @@ export default function App() {
           const readyPath = await window.api.setDbPath(targetPath);
           setDbPath(readyPath || targetPath);
           setDbReady(true);
+          return;
         } catch (error) {
-          setDbError("DB를 열 수 없습니다. 경로를 다시 설정해주세요.");
+          window.localStorage.removeItem("optivision-db-path");
+          setDbPath("");
+          const message = error?.message || "unknown";
+          setDbError(`DB를 열 수 없습니다: ${message}`);
           setDbReady(false);
         }
+      }
+      const fallbackPath = await window.api.getDefaultDbPath?.();
+      if (!fallbackPath) return;
+      try {
+        const readyPath = await window.api.setDbPath(fallbackPath);
+        setDbPath(readyPath || fallbackPath);
+        setDbReady(true);
+        setDbError("");
+      } catch (error) {
+        const message = error?.message || "unknown";
+        setDbError(`DB를 열 수 없습니다: ${message}`);
+        setDbReady(false);
       }
     };
     initDb();
   }, [hasApi]);
 
   useEffect(() => {
+    if (!hasApi) {
+      setDbError("API 연결 없음: preload가 로드되지 않았습니다.");
+    }
+  }, [hasApi]);
+
+  useEffect(() => {
     if (!dbReady || view !== "list") return;
     const load = async () => {
       const rows = await window.api.listRecords(search.trim());
-      setRecords(rows || []);
+      const filtered = (rows || []).filter((record) => {
+        if (!deviationFilter) return true;
+        const type = record?.payload?.special?.deviationType || "";
+        return type === deviationFilter;
+      });
+      setRecords(filtered);
     };
     load();
-  }, [dbReady, view, search]);
+  }, [dbReady, view, search, deviationFilter]);
 
   const handleField = (key) => (event) => {
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
+  };
+
+  const handlePrismField = (key) => (event) => {
+    const value = normalizePrismValue(event.target.value);
+    setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleCopyRecommendation = () => {
@@ -140,12 +211,18 @@ export default function App() {
         phone: form.phone.trim(),
         birthDate: form.birthDate,
         gender: form.gender,
+        viewingPreference: form.viewingPreference,
         memo: form.memo.trim()
       },
       basic: {
-        cornealDiameter: toNumber(form.cornealDiameter),
-        pupilSize: toNumber(form.pupilSize),
-        pd: toNumber(form.pd)
+        pdDistance: toNumber(form.pdDistance),
+        pdNear: toNumber(form.pdNear),
+        monoPdRight: toNumber(form.monoPdR),
+        monoPdLeft: toNumber(form.monoPdL),
+        ohHeightRight: toNumber(form.ohHeightR),
+        ohHeightLeft: toNumber(form.ohHeightL),
+        vertexDistance: toNumber(form.vertexDistance),
+        dominantEye: form.dominantEye
       },
       prescription: {
         right: {
@@ -159,6 +236,32 @@ export default function App() {
           cyl: toNumber(form.rxL_cyl),
           axis: toNumber(form.rxL_axis),
           add: toNumber(form.rxL_add)
+        }
+      },
+      existing: {
+        right: {
+          sph: toNumber(form.prevR_sph),
+          cyl: toNumber(form.prevR_cyl),
+          axis: toNumber(form.prevR_axis),
+          add: toNumber(form.prevR_add)
+        },
+        left: {
+          sph: toNumber(form.prevL_sph),
+          cyl: toNumber(form.prevL_cyl),
+          axis: toNumber(form.prevL_axis),
+          add: toNumber(form.prevL_add)
+        }
+      },
+      lens: {
+        previous: {
+          type: form.prevLensType,
+          company: form.prevLensCompany.trim(),
+          notes: form.prevLensNotes.trim()
+        },
+        current: {
+          type: form.newLensType,
+          company: form.newLensCompany.trim(),
+          notes: form.newLensNotes.trim()
         }
       },
       recommended: {
@@ -177,11 +280,22 @@ export default function App() {
       },
       special: {
         glare: form.glare.trim(),
-        phoria: form.phoria.trim(),
+        deviationType: form.deviationType,
         prism: form.prism.trim(),
         accommodativeNearPoint: form.accommodativeNearPoint.trim(),
-        convergenceNearPoint: form.convergenceNearPoint.trim(),
-        fusionalReserve: form.fusionalReserve.trim(),
+        stereoTest: form.stereoTest.trim(),
+        suppressionTest: form.suppressionTest.trim(),
+        fixationDisparity: form.fixationDisparity,
+        fixationDisparityDetail: form.fixationDisparityDetail.trim(),
+        npc: form.npc.trim(),
+        pfvDistance: form.pfvDistance.trim(),
+        pfvNear: form.pfvNear.trim(),
+        nfvDistance: form.nfvDistance.trim(),
+        nfvNear: form.nfvNear.trim(),
+        acA: form.acA.trim(),
+        distancePhoria: form.distancePhoria.trim(),
+        nearPhoria: form.nearPhoria.trim(),
+        coverTest: form.coverTest.trim(),
         notes: form.specialNotes.trim()
       }
     };
@@ -241,6 +355,7 @@ export default function App() {
     }
   };
 
+
   return (
     <div className="app">
       <header className="app__header">
@@ -281,6 +396,7 @@ export default function App() {
                 적용
               </button>
             </div>
+            <p className="muted">API 연결: {hasApi ? "OK" : "없음"}</p>
             {dbError && <p className="error">{dbError}</p>}
           </div>
         </div>
@@ -321,6 +437,15 @@ export default function App() {
                 </select>
               </div>
               <div className="field">
+                <label>평소 주시거리</label>
+                <select value={form.viewingPreference} onChange={handleField("viewingPreference")}>
+                  <option value="">선택</option>
+                  <option value="원용 우선">원용 우선</option>
+                  <option value="중간거리 우선">중간거리 우선</option>
+                  <option value="근용 우선">근용 우선</option>
+                </select>
+              </div>
+              <div className="field">
                 <label>메모</label>
                 <textarea value={form.memo} onChange={handleField("memo")} />
               </div>
@@ -329,16 +454,96 @@ export default function App() {
             <section className="card">
               <h3>기본 측정 정보</h3>
               <div className="field">
-                <label>각막 직경 (mm)</label>
-                <input type="number" step="0.01" value={form.cornealDiameter} onChange={handleField("cornealDiameter")} />
+                <label>PD (원거리, mm)</label>
+                <input type="number" step="0.1" value={form.pdDistance} onChange={handleField("pdDistance")} />
               </div>
               <div className="field">
-                <label>동공 크기 (mm)</label>
-                <input type="number" step="0.01" value={form.pupilSize} onChange={handleField("pupilSize")} />
+                <label>PD (근거리, mm)</label>
+                <input type="number" step="0.1" value={form.pdNear} onChange={handleField("pdNear")} />
+              </div>
+              <div className="dual">
+                <div>
+                  <div className="field">
+                    <label>단안 PD R (mm)</label>
+                    <input type="number" step="0.1" value={form.monoPdR} onChange={handleField("monoPdR")} />
+                  </div>
+                </div>
+                <div>
+                  <div className="field">
+                    <label>단안 PD L (mm)</label>
+                    <input type="number" step="0.1" value={form.monoPdL} onChange={handleField("monoPdL")} />
+                  </div>
+                </div>
+              </div>
+              <div className="dual">
+                <div>
+                  <div className="field">
+                    <label>OH 높이 R (mm)</label>
+                    <input type="number" step="0.1" value={form.ohHeightR} onChange={handleField("ohHeightR")} />
+                  </div>
+                </div>
+                <div>
+                  <div className="field">
+                    <label>OH 높이 L (mm)</label>
+                    <input type="number" step="0.1" value={form.ohHeightL} onChange={handleField("ohHeightL")} />
+                  </div>
+                </div>
               </div>
               <div className="field">
-                <label>PD (mm)</label>
-                <input type="number" step="0.1" value={form.pd} onChange={handleField("pd")} />
+                <label>Vertex Distance (mm)</label>
+                <input type="number" step="0.1" value={form.vertexDistance} onChange={handleField("vertexDistance")} />
+              </div>
+              <div className="field">
+                <label>우세안</label>
+                <select value={form.dominantEye} onChange={handleField("dominantEye")}>
+                  <option value="">선택</option>
+                  <option value="좌">좌</option>
+                  <option value="우">우</option>
+                </select>
+              </div>
+            </section>
+
+            <section className="card">
+              <h3>기존 사용 도수</h3>
+              <div className="dual">
+                <div>
+                  <h4>오른눈 (R)</h4>
+                  <div className="field">
+                    <label>SPH</label>
+                    <input type="number" step="0.25" value={form.prevR_sph} onChange={handleField("prevR_sph")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>CYL</label>
+                    <input type="number" step="0.25" value={form.prevR_cyl} onChange={handleField("prevR_cyl")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>AXIS</label>
+                    <input type="number" step="1" value={form.prevR_axis} onChange={handleField("prevR_axis")} />
+                  </div>
+                  <div className="field">
+                    <label>ADD</label>
+                    <input type="number" step="0.25" value={form.prevR_add} onChange={handleField("prevR_add")} placeholder="0.00 가능" />
+                  </div>
+                </div>
+                <div>
+                  <h4>왼눈 (L)</h4>
+                  <div className="field">
+                    <label>SPH</label>
+                    <input type="number" step="0.25" value={form.prevL_sph} onChange={handleField("prevL_sph")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>CYL</label>
+                    <input type="number" step="0.25" value={form.prevL_cyl} onChange={handleField("prevL_cyl")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>AXIS</label>
+                    <input type="number" step="1" value={form.prevL_axis} onChange={handleField("prevL_axis")} />
+                  </div>
+                  <div className="field">
+                    <label>ADD</label>
+                    <input type="number" step="0.25" value={form.prevL_add} onChange={handleField("prevL_add")} placeholder="0.00 가능" />
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -433,30 +638,131 @@ export default function App() {
             </section>
 
             <section className="card">
+              <h3>렌즈 정보</h3>
+              <div className="field">
+                <label>이전 렌즈 종류</label>
+                <select value={form.prevLensType} onChange={handleField("prevLensType")}>
+                  <option value="">선택</option>
+                  <option value="단초점">단초점</option>
+                  <option value="누진">누진</option>
+                  <option value="이중초점">이중초점</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>이전 렌즈 회사</label>
+                <input value={form.prevLensCompany} onChange={handleField("prevLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
+              </div>
+              <div className="field">
+                <label>이전 렌즈 특이사항</label>
+                <textarea value={form.prevLensNotes} onChange={handleField("prevLensNotes")} />
+              </div>
+              <div className="field">
+                <label>현재 렌즈 종류</label>
+                <select value={form.newLensType} onChange={handleField("newLensType")}>
+                  <option value="">선택</option>
+                  <option value="단초점">단초점</option>
+                  <option value="누진">누진</option>
+                  <option value="이중초점">이중초점</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>현재 렌즈 회사</label>
+                <input value={form.newLensCompany} onChange={handleField("newLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
+              </div>
+              <div className="field">
+                <label>현재 렌즈 특이사항</label>
+                <textarea value={form.newLensNotes} onChange={handleField("newLensNotes")} />
+              </div>
+            </section>
+
+            <section className="card">
               <h3>특이사항 및 양안시 정보</h3>
               <div className="field">
                 <label>빛 번짐</label>
                 <input value={form.glare} onChange={handleField("glare")} placeholder="예: 야간 빛 번짐 심함" />
               </div>
               <div className="field">
-                <label>사위량</label>
-                <input value={form.phoria} onChange={handleField("phoria")} placeholder="예: exo 4Δ" />
+                <label>편위 분류</label>
+                <select value={form.deviationType} onChange={handleField("deviationType")}>
+                  <option value="">선택</option>
+                  <option value="정위">정위</option>
+                  <option value="외사위">외사위</option>
+                  <option value="내사위">내사위</option>
+                  <option value="상사위">상사위</option>
+                  <option value="하사위">하사위</option>
+                  <option value="외사시">외사시</option>
+                  <option value="내사시">내사시</option>
+                  <option value="좌안상사시">좌안상사시</option>
+                  <option value="우안상사시">우안상사시</option>
+                  <option value="좌안하사시">좌안하사시</option>
+                  <option value="우안하사시">우안하사시</option>
+                  <option value="기타">기타</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>커버 테스트</label>
+                <input value={form.coverTest} onChange={handlePrismField("coverTest")} placeholder="예: exo 4Δ" />
+              </div>
+              <div className="field">
+                <label>입체시 검사 (란돌트)</label>
+                <input value={form.stereoTest} onChange={handleField("stereoTest")} placeholder="예: 60 arcsec" />
+              </div>
+              <div className="field">
+                <label>억제 검사 (워스포닷)</label>
+                <input value={form.suppressionTest} onChange={handleField("suppressionTest")} placeholder="예: 정상/억제" />
+              </div>
+              <div className="field">
+                <label>주시시차 검사</label>
+                <select value={form.fixationDisparity} onChange={handleField("fixationDisparity")}>
+                  <option value="">선택</option>
+                  <option value="말렛주시시차">말렛주시시차</option>
+                  <option value="웨슨카드">웨슨카드</option>
+                  <option value="기타">기타</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>주시시차 상세</label>
+                <input value={form.fixationDisparityDetail} onChange={handlePrismField("fixationDisparityDetail")} placeholder="예: 2Δ BI" />
+              </div>
+              <div className="field">
+                <label>NPC</label>
+                <input value={form.npc} onChange={handleField("npc")} placeholder="예: 8cm" />
+              </div>
+              <div className="field">
+                <label>PFV (원거리)</label>
+                <input value={form.pfvDistance} onChange={handleField("pfvDistance")} placeholder="예: 12/10/8" />
+              </div>
+              <div className="field">
+                <label>PFV (근거리)</label>
+                <input value={form.pfvNear} onChange={handleField("pfvNear")} placeholder="예: 20/15/10" />
+              </div>
+              <div className="field">
+                <label>NFV (원거리)</label>
+                <input value={form.nfvDistance} onChange={handleField("nfvDistance")} placeholder="예: 6/4/2" />
+              </div>
+              <div className="field">
+                <label>NFV (근거리)</label>
+                <input value={form.nfvNear} onChange={handleField("nfvNear")} placeholder="예: 12/10/8" />
+              </div>
+              <div className="field">
+                <label>AC/A 비</label>
+                <input value={form.acA} onChange={handleField("acA")} placeholder="예: 4:1" />
+              </div>
+              <div className="field">
+                <label>원거리 사위량</label>
+                <input value={form.distancePhoria} onChange={handlePrismField("distancePhoria")} placeholder="예: exo 2Δ" />
+              </div>
+              <div className="field">
+                <label>근거리 사위량</label>
+                <input value={form.nearPhoria} onChange={handlePrismField("nearPhoria")} placeholder="예: exo 6Δ" />
               </div>
               <div className="field">
                 <label>Prism 양</label>
-                <input value={form.prism} onChange={handleField("prism")} placeholder="예: 2Δ BO" />
+                <input value={form.prism} onChange={handlePrismField("prism")} placeholder="예: 2Δ BO" />
               </div>
               <div className="field">
                 <label>조절 근점 (NPA)</label>
                 <input value={form.accommodativeNearPoint} onChange={handleField("accommodativeNearPoint")} placeholder="예: 12cm" />
-              </div>
-              <div className="field">
-                <label>폭주 근점 (NPC)</label>
-                <input value={form.convergenceNearPoint} onChange={handleField("convergenceNearPoint")} placeholder="예: 8cm" />
-              </div>
-              <div className="field">
-                <label>융합예비력 검사</label>
-                <input value={form.fusionalReserve} onChange={handleField("fusionalReserve")} placeholder="예: PFV 20/15/10" />
               </div>
               <div className="field">
                 <label>추가 메모</label>
@@ -479,7 +785,34 @@ export default function App() {
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="이름으로 검색"
               />
+              <select
+                value={deviationFilter}
+                onChange={(event) => setDeviationFilter(event.target.value)}
+              >
+                <option value="">편위 분류 전체</option>
+                <option value="정위">정위</option>
+                <option value="외사위">외사위</option>
+                <option value="내사위">내사위</option>
+                <option value="상사위">상사위</option>
+                <option value="하사위">하사위</option>
+                <option value="외사시">외사시</option>
+                <option value="내사시">내사시</option>
+                <option value="좌안상사시">좌안상사시</option>
+                <option value="우안상사시">우안상사시</option>
+                <option value="좌안하사시">좌안하사시</option>
+                <option value="우안하사시">우안하사시</option>
+                <option value="기타">기타</option>
+              </select>
               <button className="ghost" onClick={() => setSearch("")}>초기화</button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  setSearch("");
+                  setDeviationFilter("");
+                }}
+              >
+                전체
+              </button>
             </div>
 
             <div className="list__grid">
@@ -488,6 +821,9 @@ export default function App() {
                   <div>
                     <h4>{record.name}</h4>
                     <p>{new Date(record.createdAt).toLocaleString("ko-KR")}</p>
+                    <p className="muted">
+                      편위: {record.payload?.special?.deviationType || "-"}
+                    </p>
                   </div>
                   <div className="record-card__actions">
                     <button onClick={() => handleSelectRecord(record)}>보기</button>
@@ -514,18 +850,38 @@ export default function App() {
                 <p>연락처: {selected.payload.patient.phone || "-"}</p>
                 <p>생년월일: {selected.payload.patient.birthDate || "-"}</p>
                 <p>성별: {selected.payload.patient.gender || "-"}</p>
+                <p>평소 주시거리: {selected.payload.patient.viewingPreference || "-"}</p>
                 <p>메모: {selected.payload.patient.memo || "-"}</p>
               </div>
               <div>
                 <h4>측정 정보</h4>
-                <p>각막 직경: {selected.payload.basic.cornealDiameter ?? "-"} mm</p>
-                <p>동공 크기: {selected.payload.basic.pupilSize ?? "-"} mm</p>
-                <p>PD: {selected.payload.basic.pd ?? "-"} mm</p>
+                <p>PD (원거리): {selected.payload.basic.pdDistance ?? "-"} mm</p>
+                <p>PD (근거리): {selected.payload.basic.pdNear ?? "-"} mm</p>
+                <p>단안 PD R: {selected.payload.basic.monoPdRight ?? "-"} mm</p>
+                <p>단안 PD L: {selected.payload.basic.monoPdLeft ?? "-"} mm</p>
+                <p>OH 높이 R: {selected.payload.basic.ohHeightRight ?? "-"} mm</p>
+                <p>OH 높이 L: {selected.payload.basic.ohHeightLeft ?? "-"} mm</p>
+                <p>Vertex Distance: {selected.payload.basic.vertexDistance ?? "-"} mm</p>
+                <p>우세안: {selected.payload.basic.dominantEye || "-"}</p>
               </div>
               <div>
                 <h4>현재 처방값</h4>
                 <p>R: SPH {formatDiopter(selected.payload.prescription.right.sph)}, CYL {formatDiopter(selected.payload.prescription.right.cyl)}, AXIS {formatAxis(selected.payload.prescription.right.axis)}, ADD {formatDiopter(selected.payload.prescription.right.add)}</p>
                 <p>L: SPH {formatDiopter(selected.payload.prescription.left.sph)}, CYL {formatDiopter(selected.payload.prescription.left.cyl)}, AXIS {formatAxis(selected.payload.prescription.left.axis)}, ADD {formatDiopter(selected.payload.prescription.left.add)}</p>
+              </div>
+              <div>
+                <h4>기존 사용 도수</h4>
+                <p>R: SPH {formatDiopter(selected.payload.existing?.right?.sph)}, CYL {formatDiopter(selected.payload.existing?.right?.cyl)}, AXIS {formatAxis(selected.payload.existing?.right?.axis)}, ADD {formatDiopter(selected.payload.existing?.right?.add)}</p>
+                <p>L: SPH {formatDiopter(selected.payload.existing?.left?.sph)}, CYL {formatDiopter(selected.payload.existing?.left?.cyl)}, AXIS {formatAxis(selected.payload.existing?.left?.axis)}, ADD {formatDiopter(selected.payload.existing?.left?.add)}</p>
+              </div>
+              <div>
+                <h4>렌즈 정보</h4>
+                <p>이전 종류: {selected.payload.lens?.previous?.type || "-"}</p>
+                <p>이전 회사: {selected.payload.lens?.previous?.company || "-"}</p>
+                <p>이전 특이사항: {selected.payload.lens?.previous?.notes || "-"}</p>
+                <p>현재 종류: {selected.payload.lens?.current?.type || "-"}</p>
+                <p>현재 회사: {selected.payload.lens?.current?.company || "-"}</p>
+                <p>현재 특이사항: {selected.payload.lens?.current?.notes || "-"}</p>
               </div>
               <div>
                 <h4>추천 처방값</h4>
@@ -535,11 +891,22 @@ export default function App() {
               <div>
                 <h4>특이사항</h4>
                 <p>빛 번짐: {selected.payload.special.glare || "-"}</p>
-                <p>사위량: {selected.payload.special.phoria || "-"}</p>
+                <p>편위 분류: {selected.payload.special.deviationType || "-"}</p>
+                <p>커버 테스트: {selected.payload.special.coverTest || "-"}</p>
+                <p>입체시 검사: {selected.payload.special.stereoTest || "-"}</p>
+                <p>억제 검사: {selected.payload.special.suppressionTest || "-"}</p>
+                <p>주시시차 검사: {selected.payload.special.fixationDisparity || "-"}</p>
+                <p>주시시차 상세: {selected.payload.special.fixationDisparityDetail || "-"}</p>
+                <p>NPC: {selected.payload.special.npc || "-"}</p>
+                <p>PFV (원거리): {selected.payload.special.pfvDistance || "-"}</p>
+                <p>PFV (근거리): {selected.payload.special.pfvNear || "-"}</p>
+                <p>NFV (원거리): {selected.payload.special.nfvDistance || "-"}</p>
+                <p>NFV (근거리): {selected.payload.special.nfvNear || "-"}</p>
+                <p>AC/A 비: {selected.payload.special.acA || "-"}</p>
+                <p>원거리 사위량: {selected.payload.special.distancePhoria || "-"}</p>
+                <p>근거리 사위량: {selected.payload.special.nearPhoria || "-"}</p>
                 <p>Prism: {selected.payload.special.prism || "-"}</p>
                 <p>조절 근점: {selected.payload.special.accommodativeNearPoint || "-"}</p>
-                <p>폭주 근점: {selected.payload.special.convergenceNearPoint || "-"}</p>
-                <p>융합예비력: {selected.payload.special.fusionalReserve || "-"}</p>
                 <p>메모: {selected.payload.special.notes || "-"}</p>
               </div>
             </div>
