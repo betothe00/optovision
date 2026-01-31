@@ -20,18 +20,22 @@ const emptyForm = () => ({
   rxR_cyl: "",
   rxR_axis: "",
   rxR_add: "",
+  rxR_dev: "",
   rxL_sph: "",
   rxL_cyl: "",
   rxL_axis: "",
   rxL_add: "",
+  rxL_dev: "",
   prevR_sph: "",
   prevR_cyl: "",
   prevR_axis: "",
   prevR_add: "",
+  prevR_dev: "",
   prevL_sph: "",
   prevL_cyl: "",
   prevL_axis: "",
   prevL_add: "",
+  prevL_dev: "",
   prevLensType: "",
   prevLensCompany: "",
   prevLensNotes: "",
@@ -42,10 +46,12 @@ const emptyForm = () => ({
   recR_cyl: "",
   recR_axis: "",
   recR_add: "",
+  recR_dev: "",
   recL_sph: "",
   recL_cyl: "",
   recL_axis: "",
   recL_add: "",
+  recL_dev: "",
   glare: "",
   prism: "",
   accommodativeNearPoint: "",
@@ -59,8 +65,10 @@ const emptyForm = () => ({
   nfvDistance: "",
   nfvNear: "",
   acA: "",
-  distancePhoria: "",
-  nearPhoria: "",
+  distanceHorizontal: "",
+  nearHorizontal: "",
+  fusionDistance: "",
+  fusionNear: "",
   coverTest: "",
   deviationType: "",
   specialNotes: ""
@@ -87,11 +95,30 @@ const formatAxis = (value) => {
   return `${Math.round(Number(value))}`;
 };
 
+const HLINE_MAX = 20;
+
 const normalizePrismValue = (value) => {
-  const trimmed = value.trim();
+  const trimmed = value.trim().replaceAll("프리즘", "Δ");
   if (!trimmed) return "";
   if (trimmed.includes("Δ")) return trimmed;
   return /[0-9]$/.test(trimmed) ? `${trimmed}Δ` : trimmed;
+};
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+const toLinePercent = (value) => {
+  const num = Number(value);
+  if (Number.isNaN(num)) return 50;
+  const clamped = clamp(num, -HLINE_MAX, HLINE_MAX);
+  return ((clamped + HLINE_MAX) / (HLINE_MAX * 2)) * 100;
+};
+
+const formatHorizontal = (value) => {
+  const num = Number(value);
+  if (Number.isNaN(num) || value === "") return "-";
+  if (num === 0) return "0";
+  const direction = num < 0 ? "BI" : "BO";
+  return `${Math.abs(num)}Δ ${direction}`;
 };
 
 export default function App() {
@@ -191,8 +218,14 @@ export default function App() {
   };
 
   const handlePrismField = (key) => (event) => {
-    const value = normalizePrismValue(event.target.value);
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
+  };
+
+  const handlePrismBlur = (key) => () => {
+    setForm((prev) => {
+      const normalized = normalizePrismValue(prev[key] || "");
+      return { ...prev, [key]: normalized };
+    });
   };
 
   const handleCopyRecommendation = () => {
@@ -229,13 +262,15 @@ export default function App() {
           sph: toNumber(form.rxR_sph),
           cyl: toNumber(form.rxR_cyl),
           axis: toNumber(form.rxR_axis),
-          add: toNumber(form.rxR_add)
+          add: toNumber(form.rxR_add),
+          deviation: form.rxR_dev.trim()
         },
         left: {
           sph: toNumber(form.rxL_sph),
           cyl: toNumber(form.rxL_cyl),
           axis: toNumber(form.rxL_axis),
-          add: toNumber(form.rxL_add)
+          add: toNumber(form.rxL_add),
+          deviation: form.rxL_dev.trim()
         }
       },
       existing: {
@@ -243,13 +278,15 @@ export default function App() {
           sph: toNumber(form.prevR_sph),
           cyl: toNumber(form.prevR_cyl),
           axis: toNumber(form.prevR_axis),
-          add: toNumber(form.prevR_add)
+          add: toNumber(form.prevR_add),
+          deviation: form.prevR_dev.trim()
         },
         left: {
           sph: toNumber(form.prevL_sph),
           cyl: toNumber(form.prevL_cyl),
           axis: toNumber(form.prevL_axis),
-          add: toNumber(form.prevL_add)
+          add: toNumber(form.prevL_add),
+          deviation: form.prevL_dev.trim()
         }
       },
       lens: {
@@ -269,13 +306,15 @@ export default function App() {
           sph: toNumber(valueOrDefault(form.recR_sph, form.rxR_sph)),
           cyl: toNumber(valueOrDefault(form.recR_cyl, form.rxR_cyl)),
           axis: toNumber(valueOrDefault(form.recR_axis, form.rxR_axis)),
-          add: toNumber(valueOrDefault(form.recR_add, form.rxR_add))
+          add: toNumber(valueOrDefault(form.recR_add, form.rxR_add)),
+          deviation: form.recR_dev.trim()
         },
         left: {
           sph: toNumber(valueOrDefault(form.recL_sph, form.rxL_sph)),
           cyl: toNumber(valueOrDefault(form.recL_cyl, form.rxL_cyl)),
           axis: toNumber(valueOrDefault(form.recL_axis, form.rxL_axis)),
-          add: toNumber(valueOrDefault(form.recL_add, form.rxL_add))
+          add: toNumber(valueOrDefault(form.recL_add, form.rxL_add)),
+          deviation: form.recL_dev.trim()
         }
       },
       special: {
@@ -293,8 +332,10 @@ export default function App() {
         nfvDistance: form.nfvDistance.trim(),
         nfvNear: form.nfvNear.trim(),
         acA: form.acA.trim(),
-        distancePhoria: form.distancePhoria.trim(),
-        nearPhoria: form.nearPhoria.trim(),
+        distanceHorizontal: form.distanceHorizontal.trim(),
+        nearHorizontal: form.nearHorizontal.trim(),
+        fusionDistance: form.fusionDistance.trim(),
+        fusionNear: form.fusionNear.trim(),
         coverTest: form.coverTest.trim(),
         notes: form.specialNotes.trim()
       }
@@ -524,6 +565,15 @@ export default function App() {
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.prevR_add} onChange={handleField("prevR_add")} placeholder="0.00 가능" />
                   </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.prevR_dev}
+                      onChange={handlePrismField("prevR_dev")}
+                      onBlur={handlePrismBlur("prevR_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
+                  </div>
                 </div>
                 <div>
                   <h4>왼눈 (L)</h4>
@@ -542,6 +592,15 @@ export default function App() {
                   <div className="field">
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.prevL_add} onChange={handleField("prevL_add")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.prevL_dev}
+                      onChange={handlePrismField("prevL_dev")}
+                      onBlur={handlePrismBlur("prevL_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
                   </div>
                 </div>
               </div>
@@ -568,6 +627,15 @@ export default function App() {
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.rxR_add} onChange={handleField("rxR_add")} placeholder="0.00 가능" />
                   </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.rxR_dev}
+                      onChange={handlePrismField("rxR_dev")}
+                      onBlur={handlePrismBlur("rxR_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
+                  </div>
                 </div>
                 <div>
                   <h4>왼눈 (L)</h4>
@@ -586,6 +654,15 @@ export default function App() {
                   <div className="field">
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.rxL_add} onChange={handleField("rxL_add")} placeholder="0.00 가능" />
+                  </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.rxL_dev}
+                      onChange={handlePrismField("rxL_dev")}
+                      onBlur={handlePrismBlur("rxL_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
                   </div>
                 </div>
               </div>
@@ -614,6 +691,15 @@ export default function App() {
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.recR_add} onChange={handleField("recR_add")} />
                   </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.recR_dev}
+                      onChange={handlePrismField("recR_dev")}
+                      onBlur={handlePrismBlur("recR_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
+                  </div>
                 </div>
                 <div>
                   <h4>왼눈 (L)</h4>
@@ -632,6 +718,15 @@ export default function App() {
                   <div className="field">
                     <label>ADD</label>
                     <input type="number" step="0.25" value={form.recL_add} onChange={handleField("recL_add")} />
+                  </div>
+                  <div className="field">
+                    <label>편위량</label>
+                    <input
+                      value={form.recL_dev}
+                      onChange={handlePrismField("recL_dev")}
+                      onBlur={handlePrismBlur("recL_dev")}
+                      placeholder="예: 2Δ BO"
+                    />
                   </div>
                 </div>
               </div>
@@ -676,7 +771,7 @@ export default function App() {
             </section>
 
             <section className="card">
-              <h3>특이사항 및 양안시 정보</h3>
+              <h3>양안시 검사 1</h3>
               <div className="field">
                 <label>빛 번짐</label>
                 <input value={form.glare} onChange={handleField("glare")} placeholder="예: 야간 빛 번짐 심함" />
@@ -701,7 +796,12 @@ export default function App() {
               </div>
               <div className="field">
                 <label>커버 테스트</label>
-                <input value={form.coverTest} onChange={handlePrismField("coverTest")} placeholder="예: exo 4Δ" />
+                <input
+                  value={form.coverTest}
+                  onChange={handlePrismField("coverTest")}
+                  onBlur={handlePrismBlur("coverTest")}
+                  placeholder="예: exo 4Δ"
+                />
               </div>
               <div className="field">
                 <label>입체시 검사 (란돌트)</label>
@@ -722,8 +822,26 @@ export default function App() {
               </div>
               <div className="field">
                 <label>주시시차 상세</label>
-                <input value={form.fixationDisparityDetail} onChange={handlePrismField("fixationDisparityDetail")} placeholder="예: 2Δ BI" />
+                <input
+                  value={form.fixationDisparityDetail}
+                  onChange={handlePrismField("fixationDisparityDetail")}
+                  onBlur={handlePrismBlur("fixationDisparityDetail")}
+                  placeholder="예: 2Δ BI"
+                />
               </div>
+              <div className="field">
+                <label>Prism 양</label>
+                <input
+                  value={form.prism}
+                  onChange={handlePrismField("prism")}
+                  onBlur={handlePrismBlur("prism")}
+                  placeholder="예: 2Δ BO"
+                />
+              </div>
+            </section>
+
+            <section className="card">
+              <h3>양안시 검사 2</h3>
               <div className="field">
                 <label>NPC</label>
                 <input value={form.npc} onChange={handleField("npc")} placeholder="예: 8cm" />
@@ -749,16 +867,70 @@ export default function App() {
                 <input value={form.acA} onChange={handleField("acA")} placeholder="예: 4:1" />
               </div>
               <div className="field">
-                <label>원거리 사위량</label>
-                <input value={form.distancePhoria} onChange={handlePrismField("distancePhoria")} placeholder="예: exo 2Δ" />
+                <label>수평안위 (원거리)</label>
+                <div className="hline">
+                  <span className="hline__label">BI</span>
+                  <div className="hline__track">
+                    <div className="hline__center" />
+                    <span className="hline__zero">0</span>
+                    <div className="hline__marker" style={{ left: `${toLinePercent(form.distanceHorizontal)}%` }} />
+                  </div>
+                  <span className="hline__label">BO</span>
+                </div>
+                <div className="hline__inputs">
+                  <input
+                    type="range"
+                    min={-HLINE_MAX}
+                    max={HLINE_MAX}
+                    step="1"
+                    value={Number(form.distanceHorizontal || 0)}
+                    onChange={(event) => setForm((prev) => ({ ...prev, distanceHorizontal: event.target.value }))}
+                  />
+                  <input
+                    type="number"
+                    step="1"
+                    value={form.distanceHorizontal}
+                    onChange={handleField("distanceHorizontal")}
+                  />
+                  <span className="muted">{formatHorizontal(form.distanceHorizontal)}</span>
+                </div>
               </div>
               <div className="field">
-                <label>근거리 사위량</label>
-                <input value={form.nearPhoria} onChange={handlePrismField("nearPhoria")} placeholder="예: exo 6Δ" />
+                <label>융합력 (원거리)</label>
+                <input value={form.fusionDistance} onChange={handleField("fusionDistance")} placeholder="예: 정상" />
               </div>
               <div className="field">
-                <label>Prism 양</label>
-                <input value={form.prism} onChange={handlePrismField("prism")} placeholder="예: 2Δ BO" />
+                <label>수평안위 (근거리)</label>
+                <div className="hline">
+                  <span className="hline__label">BI</span>
+                  <div className="hline__track">
+                    <div className="hline__center" />
+                    <span className="hline__zero">0</span>
+                    <div className="hline__marker" style={{ left: `${toLinePercent(form.nearHorizontal)}%` }} />
+                  </div>
+                  <span className="hline__label">BO</span>
+                </div>
+                <div className="hline__inputs">
+                  <input
+                    type="range"
+                    min={-HLINE_MAX}
+                    max={HLINE_MAX}
+                    step="1"
+                    value={Number(form.nearHorizontal || 0)}
+                    onChange={(event) => setForm((prev) => ({ ...prev, nearHorizontal: event.target.value }))}
+                  />
+                  <input
+                    type="number"
+                    step="1"
+                    value={form.nearHorizontal}
+                    onChange={handleField("nearHorizontal")}
+                  />
+                  <span className="muted">{formatHorizontal(form.nearHorizontal)}</span>
+                </div>
+              </div>
+              <div className="field">
+                <label>융합력 (근거리)</label>
+                <input value={form.fusionNear} onChange={handleField("fusionNear")} placeholder="예: 정상" />
               </div>
               <div className="field">
                 <label>조절 근점 (NPA)</label>
@@ -866,13 +1038,13 @@ export default function App() {
               </div>
               <div>
                 <h4>현재 처방값</h4>
-                <p>R: SPH {formatDiopter(selected.payload.prescription.right.sph)}, CYL {formatDiopter(selected.payload.prescription.right.cyl)}, AXIS {formatAxis(selected.payload.prescription.right.axis)}, ADD {formatDiopter(selected.payload.prescription.right.add)}</p>
-                <p>L: SPH {formatDiopter(selected.payload.prescription.left.sph)}, CYL {formatDiopter(selected.payload.prescription.left.cyl)}, AXIS {formatAxis(selected.payload.prescription.left.axis)}, ADD {formatDiopter(selected.payload.prescription.left.add)}</p>
+                <p>R: SPH {formatDiopter(selected.payload.prescription.right.sph)}, CYL {formatDiopter(selected.payload.prescription.right.cyl)}, AXIS {formatAxis(selected.payload.prescription.right.axis)}, ADD {formatDiopter(selected.payload.prescription.right.add)}, 편위량 {selected.payload.prescription.right.deviation || "-"}</p>
+                <p>L: SPH {formatDiopter(selected.payload.prescription.left.sph)}, CYL {formatDiopter(selected.payload.prescription.left.cyl)}, AXIS {formatAxis(selected.payload.prescription.left.axis)}, ADD {formatDiopter(selected.payload.prescription.left.add)}, 편위량 {selected.payload.prescription.left.deviation || "-"}</p>
               </div>
               <div>
                 <h4>기존 사용 도수</h4>
-                <p>R: SPH {formatDiopter(selected.payload.existing?.right?.sph)}, CYL {formatDiopter(selected.payload.existing?.right?.cyl)}, AXIS {formatAxis(selected.payload.existing?.right?.axis)}, ADD {formatDiopter(selected.payload.existing?.right?.add)}</p>
-                <p>L: SPH {formatDiopter(selected.payload.existing?.left?.sph)}, CYL {formatDiopter(selected.payload.existing?.left?.cyl)}, AXIS {formatAxis(selected.payload.existing?.left?.axis)}, ADD {formatDiopter(selected.payload.existing?.left?.add)}</p>
+                <p>R: SPH {formatDiopter(selected.payload.existing?.right?.sph)}, CYL {formatDiopter(selected.payload.existing?.right?.cyl)}, AXIS {formatAxis(selected.payload.existing?.right?.axis)}, ADD {formatDiopter(selected.payload.existing?.right?.add)}, 편위량 {selected.payload.existing?.right?.deviation || "-"}</p>
+                <p>L: SPH {formatDiopter(selected.payload.existing?.left?.sph)}, CYL {formatDiopter(selected.payload.existing?.left?.cyl)}, AXIS {formatAxis(selected.payload.existing?.left?.axis)}, ADD {formatDiopter(selected.payload.existing?.left?.add)}, 편위량 {selected.payload.existing?.left?.deviation || "-"}</p>
               </div>
               <div>
                 <h4>렌즈 정보</h4>
@@ -885,8 +1057,8 @@ export default function App() {
               </div>
               <div>
                 <h4>추천 처방값</h4>
-                <p>R: SPH {formatDiopter(selected.payload.recommended.right.sph)}, CYL {formatDiopter(selected.payload.recommended.right.cyl)}, AXIS {formatAxis(selected.payload.recommended.right.axis)}, ADD {formatDiopter(selected.payload.recommended.right.add)}</p>
-                <p>L: SPH {formatDiopter(selected.payload.recommended.left.sph)}, CYL {formatDiopter(selected.payload.recommended.left.cyl)}, AXIS {formatAxis(selected.payload.recommended.left.axis)}, ADD {formatDiopter(selected.payload.recommended.left.add)}</p>
+                <p>R: SPH {formatDiopter(selected.payload.recommended.right.sph)}, CYL {formatDiopter(selected.payload.recommended.right.cyl)}, AXIS {formatAxis(selected.payload.recommended.right.axis)}, ADD {formatDiopter(selected.payload.recommended.right.add)}, 편위량 {selected.payload.recommended.right.deviation || "-"}</p>
+                <p>L: SPH {formatDiopter(selected.payload.recommended.left.sph)}, CYL {formatDiopter(selected.payload.recommended.left.cyl)}, AXIS {formatAxis(selected.payload.recommended.left.axis)}, ADD {formatDiopter(selected.payload.recommended.left.add)}, 편위량 {selected.payload.recommended.left.deviation || "-"}</p>
               </div>
               <div>
                 <h4>특이사항</h4>
@@ -903,8 +1075,10 @@ export default function App() {
                 <p>NFV (원거리): {selected.payload.special.nfvDistance || "-"}</p>
                 <p>NFV (근거리): {selected.payload.special.nfvNear || "-"}</p>
                 <p>AC/A 비: {selected.payload.special.acA || "-"}</p>
-                <p>원거리 사위량: {selected.payload.special.distancePhoria || "-"}</p>
-                <p>근거리 사위량: {selected.payload.special.nearPhoria || "-"}</p>
+                <p>수평안위 (원거리): {formatHorizontal(selected.payload.special.distanceHorizontal)}</p>
+                <p>융합력 (원거리): {selected.payload.special.fusionDistance || "-"}</p>
+                <p>수평안위 (근거리): {formatHorizontal(selected.payload.special.nearHorizontal)}</p>
+                <p>융합력 (근거리): {selected.payload.special.fusionNear || "-"}</p>
                 <p>Prism: {selected.payload.special.prism || "-"}</p>
                 <p>조절 근점: {selected.payload.special.accommodativeNearPoint || "-"}</p>
                 <p>메모: {selected.payload.special.notes || "-"}</p>
