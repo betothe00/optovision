@@ -124,6 +124,16 @@ body {
   resize: vertical;
 }
 
+.field .inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field .inline .muted {
+  white-space: nowrap;
+}
+
 .hline {
   display: flex;
   align-items: center;

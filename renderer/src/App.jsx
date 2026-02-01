@@ -8,6 +8,7 @@ const emptyForm = () => ({
   gender: "",
   viewingPreference: "",
   memo: "",
+  visitDate: new Date().toISOString().slice(0, 10),
   pdDistance: "",
   pdNear: "",
   monoPdR: "",
@@ -55,21 +56,26 @@ const emptyForm = () => ({
   glare: "",
   prism: "",
   accommodativeNearPoint: "",
-  stereoTest: "",
-  suppressionTest: "",
-  fixationDisparity: "",
-  fixationDisparityDetail: "",
-  npc: "",
-  pfvDistance: "",
-  pfvNear: "",
-  nfvDistance: "",
-  nfvNear: "",
+  npcBreak: "",
+  npcRecovery: "",
+  pfv: "",
+  nfv: "",
   acA: "",
   distanceHorizontal: "",
   nearHorizontal: "",
-  fusionDistance: "",
-  fusionNear: "",
   coverTest: "",
+  accommodativeAmplitudeR: "",
+  accommodativeAmplitudeL: "",
+  accFacilityMonoR: "",
+  accFacilityMonoL: "",
+  accFacilityBi: "",
+  nra: "",
+  pra: "",
+  stereoTest: "",
+  suppressionTest: "",
+  vergenceFacility: "",
+  fixationDisparity: "",
+  pursuits: "",
   deviationType: "",
   specialNotes: ""
 });
@@ -96,6 +102,21 @@ const formatAxis = (value) => {
 };
 
 const HLINE_MAX = 20;
+const ADAPT_SPH_LIMIT = 0.75;
+const ADAPT_CYL_LIMIT = 1.0;
+
+const calcFullAge = (birthDate) => {
+  if (!birthDate) return "";
+  const dob = new Date(birthDate);
+  if (Number.isNaN(dob.getTime())) return "";
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? age : 0;
+};
 
 const normalizePrismValue = (value) => {
   const trimmed = value.trim().replaceAll("프리즘", "Δ");
@@ -121,6 +142,27 @@ const formatHorizontal = (value) => {
   return `${Math.abs(num)}Δ ${direction}`;
 };
 
+const toInputNumber = (value) => {
+  if (value === null || value === undefined) return "";
+  if (Number.isNaN(Number(value))) return "";
+  return Number(value).toFixed(2);
+};
+
+const toAxisInput = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  if (Number.isNaN(Number(value))) return "";
+  return `${Math.round(Number(value))}`;
+};
+
+const clampDelta = (current, previous, limit) => {
+  if (current === null || current === undefined) return null;
+  if (previous === null || previous === undefined) return current;
+  const diff = Number(current) - Number(previous);
+  if (Number.isNaN(diff)) return current;
+  const clamped = clamp(diff, -limit, limit);
+  return Number(previous) + clamped;
+};
+
 export default function App() {
   const [dbPath, setDbPath] = useState("");
   const [dbReady, setDbReady] = useState(false);
@@ -136,15 +178,19 @@ export default function App() {
   const hasApi = typeof window !== "undefined" && window.api;
 
   const recommendedDefaults = useMemo(() => {
+    const recR_sph = clampDelta(toNumber(form.rxR_sph), toNumber(form.prevR_sph), ADAPT_SPH_LIMIT);
+    const recR_cyl = clampDelta(toNumber(form.rxR_cyl), toNumber(form.prevR_cyl), ADAPT_CYL_LIMIT);
+    const recL_sph = clampDelta(toNumber(form.rxL_sph), toNumber(form.prevL_sph), ADAPT_SPH_LIMIT);
+    const recL_cyl = clampDelta(toNumber(form.rxL_cyl), toNumber(form.prevL_cyl), ADAPT_CYL_LIMIT);
     return {
-      recR_sph: form.rxR_sph,
-      recR_cyl: form.rxR_cyl,
-      recR_axis: form.rxR_axis,
-      recR_add: form.rxR_add,
-      recL_sph: form.rxL_sph,
-      recL_cyl: form.rxL_cyl,
-      recL_axis: form.rxL_axis,
-      recL_add: form.rxL_add
+      recR_sph: toInputNumber(recR_sph),
+      recR_cyl: toInputNumber(recR_cyl),
+      recR_axis: toAxisInput(form.rxR_axis),
+      recR_add: toInputNumber(toNumber(form.rxR_add)),
+      recL_sph: toInputNumber(recL_sph),
+      recL_cyl: toInputNumber(recL_cyl),
+      recL_axis: toAxisInput(form.rxL_axis),
+      recL_add: toInputNumber(toNumber(form.rxL_add))
     };
   }, [
     form.rxR_sph,
@@ -154,7 +200,11 @@ export default function App() {
     form.rxL_sph,
     form.rxL_cyl,
     form.rxL_axis,
-    form.rxL_add
+    form.rxL_add,
+    form.prevR_sph,
+    form.prevR_cyl,
+    form.prevL_sph,
+    form.prevL_cyl
   ]);
 
   useEffect(() => {
@@ -245,6 +295,7 @@ export default function App() {
         birthDate: form.birthDate,
         gender: form.gender,
         viewingPreference: form.viewingPreference,
+        visitDate: form.visitDate,
         memo: form.memo.trim()
       },
       basic: {
@@ -322,21 +373,26 @@ export default function App() {
         deviationType: form.deviationType,
         prism: form.prism.trim(),
         accommodativeNearPoint: form.accommodativeNearPoint.trim(),
-        stereoTest: form.stereoTest.trim(),
-        suppressionTest: form.suppressionTest.trim(),
-        fixationDisparity: form.fixationDisparity,
-        fixationDisparityDetail: form.fixationDisparityDetail.trim(),
-        npc: form.npc.trim(),
-        pfvDistance: form.pfvDistance.trim(),
-        pfvNear: form.pfvNear.trim(),
-        nfvDistance: form.nfvDistance.trim(),
-        nfvNear: form.nfvNear.trim(),
+        npcBreak: form.npcBreak.trim(),
+        npcRecovery: form.npcRecovery.trim(),
+        pfv: form.pfv.trim(),
+        nfv: form.nfv.trim(),
         acA: form.acA.trim(),
         distanceHorizontal: form.distanceHorizontal.trim(),
         nearHorizontal: form.nearHorizontal.trim(),
-        fusionDistance: form.fusionDistance.trim(),
-        fusionNear: form.fusionNear.trim(),
         coverTest: form.coverTest.trim(),
+        accommodativeAmplitudeRight: form.accommodativeAmplitudeR.trim(),
+        accommodativeAmplitudeLeft: form.accommodativeAmplitudeL.trim(),
+        accommodativeFacilityMonoRight: form.accFacilityMonoR.trim(),
+        accommodativeFacilityMonoLeft: form.accFacilityMonoL.trim(),
+        accommodativeFacilityBi: form.accFacilityBi.trim(),
+        nra: form.nra.trim(),
+        pra: form.pra.trim(),
+        stereoTest: form.stereoTest.trim(),
+        suppressionTest: form.suppressionTest.trim(),
+        vergenceFacility: form.vergenceFacility.trim(),
+        fixationDisparity: form.fixationDisparity.trim(),
+        pursuits: form.pursuits.trim(),
         notes: form.specialNotes.trim()
       }
     };
@@ -466,7 +522,12 @@ export default function App() {
               </div>
               <div className="field">
                 <label>생년월일</label>
-                <input type="date" value={form.birthDate} onChange={handleField("birthDate")} />
+                <div className="inline">
+                  <input type="date" value={form.birthDate} onChange={handleField("birthDate")} />
+                  <span className="muted">
+                    {form.birthDate ? `만 ${calcFullAge(form.birthDate)}세` : ""}
+                  </span>
+                </div>
               </div>
               <div className="field">
                 <label>성별</label>
@@ -489,6 +550,10 @@ export default function App() {
               <div className="field">
                 <label>메모</label>
                 <textarea value={form.memo} onChange={handleField("memo")} />
+              </div>
+              <div className="field">
+                <label>작성 날짜</label>
+                <input type="date" value={form.visitDate} onChange={handleField("visitDate")} />
               </div>
             </section>
 
@@ -669,6 +734,209 @@ export default function App() {
             </section>
 
             <section className="card">
+              <h3>렌즈 정보</h3>
+              <div className="field">
+                <label>이전 렌즈 종류</label>
+                <select value={form.prevLensType} onChange={handleField("prevLensType")}>
+                  <option value="">선택</option>
+                  <option value="단초점">단초점</option>
+                  <option value="누진">누진</option>
+                  <option value="이중초점">이중초점</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>이전 렌즈 회사</label>
+                <input value={form.prevLensCompany} onChange={handleField("prevLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
+              </div>
+              <div className="field">
+                <label>이전 렌즈 특이사항</label>
+                <textarea value={form.prevLensNotes} onChange={handleField("prevLensNotes")} />
+              </div>
+              <div className="field">
+                <label>현재 렌즈 종류</label>
+                <select value={form.newLensType} onChange={handleField("newLensType")}>
+                  <option value="">선택</option>
+                  <option value="단초점">단초점</option>
+                  <option value="누진">누진</option>
+                  <option value="이중초점">이중초점</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>현재 렌즈 회사</label>
+                <input value={form.newLensCompany} onChange={handleField("newLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
+              </div>
+              <div className="field">
+                <label>현재 렌즈 특이사항</label>
+                <textarea value={form.newLensNotes} onChange={handleField("newLensNotes")} />
+              </div>
+            </section>
+
+            <section className="card">
+              <h3>양안시 검사 1</h3>
+              <div className="field">
+                <label>사위검사결과 (가림검사)</label>
+                <input value={form.coverTest} onChange={handlePrismField("coverTest")} onBlur={handlePrismBlur("coverTest")} placeholder="예: exo 4Δ" />
+              </div>
+              <div className="field">
+                <label>원거리 수평사위 검사</label>
+                <div className="hline">
+                  <span className="hline__label">BI</span>
+                  <div className="hline__track">
+                    <div className="hline__center" />
+                    <span className="hline__zero">0</span>
+                    <div className="hline__marker" style={{ left: `${toLinePercent(form.distanceHorizontal)}%` }} />
+                  </div>
+                  <span className="hline__label">BO</span>
+                </div>
+                <div className="hline__inputs">
+                  <input
+                    type="range"
+                    min={-HLINE_MAX}
+                    max={HLINE_MAX}
+                    step="1"
+                    value={Number(form.distanceHorizontal || 0)}
+                    onChange={(event) => setForm((prev) => ({ ...prev, distanceHorizontal: event.target.value }))}
+                  />
+                  <input type="number" step="1" value={form.distanceHorizontal} onChange={handleField("distanceHorizontal")} />
+                  <span className="muted">{formatHorizontal(form.distanceHorizontal)}</span>
+                </div>
+              </div>
+              <div className="field">
+                <label>근거리 수평사위 검사</label>
+                <div className="hline">
+                  <span className="hline__label">BI</span>
+                  <div className="hline__track">
+                    <div className="hline__center" />
+                    <span className="hline__zero">0</span>
+                    <div className="hline__marker" style={{ left: `${toLinePercent(form.nearHorizontal)}%` }} />
+                  </div>
+                  <span className="hline__label">BO</span>
+                </div>
+                <div className="hline__inputs">
+                  <input
+                    type="range"
+                    min={-HLINE_MAX}
+                    max={HLINE_MAX}
+                    step="1"
+                    value={Number(form.nearHorizontal || 0)}
+                    onChange={(event) => setForm((prev) => ({ ...prev, nearHorizontal: event.target.value }))}
+                  />
+                  <input type="number" step="1" value={form.nearHorizontal} onChange={handleField("nearHorizontal")} />
+                  <span className="muted">{formatHorizontal(form.nearHorizontal)}</span>
+                </div>
+              </div>
+              <div className="field">
+                <label>단안 최대조절력 검사</label>
+                <div className="dual">
+                  <div className="field">
+                    <label>우안</label>
+                    <input value={form.accommodativeAmplitudeR} onChange={handleField("accommodativeAmplitudeR")} placeholder="예: 10D" />
+                  </div>
+                  <div className="field">
+                    <label>좌안</label>
+                    <input value={form.accommodativeAmplitudeL} onChange={handleField("accommodativeAmplitudeL")} placeholder="예: 10D" />
+                  </div>
+                </div>
+              </div>
+              <div className="field">
+                <label>폭주근점검사 (NPC)</label>
+                <div className="dual">
+                  <div className="field">
+                    <label>분리점</label>
+                    <input value={form.npcBreak} onChange={handleField("npcBreak")} placeholder="예: 8cm" />
+                  </div>
+                  <div className="field">
+                    <label>회복점</label>
+                    <input value={form.npcRecovery} onChange={handleField("npcRecovery")} placeholder="예: 10cm" />
+                  </div>
+                </div>
+              </div>
+              <div className="field">
+                <label>양성융합버전스 (PFV / BO 프리즘)</label>
+                <input value={form.pfv} onChange={handlePrismField("pfv")} onBlur={handlePrismBlur("pfv")} placeholder="예: 12Δ BO" />
+              </div>
+              <div className="field">
+                <label>음성융합버전스 (NFV / BI 프리즘)</label>
+                <input value={form.nfv} onChange={handlePrismField("nfv")} onBlur={handlePrismBlur("nfv")} placeholder="예: 6Δ BI" />
+              </div>
+            </section>
+
+            <section className="card">
+              <h3>양안시 검사 2</h3>
+              <div className="field">
+                <label>조절용이성 검사 (단안)</label>
+                <div className="dual">
+                  <div className="field">
+                    <label>우안</label>
+                    <input value={form.accFacilityMonoR} onChange={handleField("accFacilityMonoR")} placeholder="예: 10 cpm" />
+                  </div>
+                  <div className="field">
+                    <label>좌안</label>
+                    <input value={form.accFacilityMonoL} onChange={handleField("accFacilityMonoL")} placeholder="예: 10 cpm" />
+                  </div>
+                </div>
+              </div>
+              <div className="field">
+                <label>조절용이성 검사 (양안)</label>
+                <input value={form.accFacilityBi} onChange={handleField("accFacilityBi")} placeholder="예: 8 cpm" />
+              </div>
+              <div className="field">
+                <label>AC/A 비</label>
+                <input value={form.acA} onChange={handleField("acA")} placeholder="예: 4:1" />
+              </div>
+              <div className="field">
+                <label>양성상대조절력 검사 (NRA)</label>
+                <input value={form.nra} onChange={handleField("nra")} placeholder="예: +2.00" />
+              </div>
+              <div className="field">
+                <label>음성상대조절력 검사 (PRA)</label>
+                <input value={form.pra} onChange={handleField("pra")} placeholder="예: -2.50" />
+              </div>
+              <div className="field">
+                <label>입체시 검사</label>
+                <input value={form.stereoTest} onChange={handleField("stereoTest")} placeholder="예: 60 arcsec" />
+              </div>
+              <div className="field">
+                <label>억제 검사</label>
+                <input value={form.suppressionTest} onChange={handleField("suppressionTest")} placeholder="예: 정상/억제" />
+              </div>
+              <div className="field">
+                <label>버전스 용이성 검사</label>
+                <input value={form.vergenceFacility} onChange={handleField("vergenceFacility")} placeholder="예: 12 cpm" />
+              </div>
+              <div className="field">
+                <label>주시시차 검사</label>
+                <input
+                  value={form.fixationDisparity}
+                  onChange={handlePrismField("fixationDisparity")}
+                  onBlur={handlePrismBlur("fixationDisparity")}
+                  placeholder="예: 2Δ BI"
+                />
+              </div>
+              <div className="field">
+                <label>추적운동성 평가</label>
+                <input value={form.pursuits} onChange={handleField("pursuits")} placeholder="예: 정상" />
+              </div>
+              <div className="field">
+                <label>Prism 양</label>
+                <input
+                  value={form.prism}
+                  onChange={handlePrismField("prism")}
+                  onBlur={handlePrismBlur("prism")}
+                  placeholder="예: 2Δ BO"
+                />
+              </div>
+              <div className="field">
+                <label>조절 근점 (NPA)</label>
+                <input value={form.accommodativeNearPoint} onChange={handleField("accommodativeNearPoint")} placeholder="예: 12cm" />
+              </div>
+              <div className="field">
+                <label>추가 메모</label>
+                <textarea value={form.specialNotes} onChange={handleField("specialNotes")} />
+              </div>
+            </section>
+
+            <section className="card">
               <h3>추천 처방값</h3>
               <p className="muted">기본값은 현재 처방값을 그대로 복사합니다. 필요 시 수정해주세요.</p>
               <button className="ghost" onClick={handleCopyRecommendation}>현재 처방값 복사</button>
@@ -729,216 +997,6 @@ export default function App() {
                     />
                   </div>
                 </div>
-              </div>
-            </section>
-
-            <section className="card">
-              <h3>렌즈 정보</h3>
-              <div className="field">
-                <label>이전 렌즈 종류</label>
-                <select value={form.prevLensType} onChange={handleField("prevLensType")}>
-                  <option value="">선택</option>
-                  <option value="단초점">단초점</option>
-                  <option value="누진">누진</option>
-                  <option value="이중초점">이중초점</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>이전 렌즈 회사</label>
-                <input value={form.prevLensCompany} onChange={handleField("prevLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
-              </div>
-              <div className="field">
-                <label>이전 렌즈 특이사항</label>
-                <textarea value={form.prevLensNotes} onChange={handleField("prevLensNotes")} />
-              </div>
-              <div className="field">
-                <label>현재 렌즈 종류</label>
-                <select value={form.newLensType} onChange={handleField("newLensType")}>
-                  <option value="">선택</option>
-                  <option value="단초점">단초점</option>
-                  <option value="누진">누진</option>
-                  <option value="이중초점">이중초점</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>현재 렌즈 회사</label>
-                <input value={form.newLensCompany} onChange={handleField("newLensCompany")} placeholder="예: 자이스, 호야, 니콘, 국산 렌즈" />
-              </div>
-              <div className="field">
-                <label>현재 렌즈 특이사항</label>
-                <textarea value={form.newLensNotes} onChange={handleField("newLensNotes")} />
-              </div>
-            </section>
-
-            <section className="card">
-              <h3>양안시 검사 1</h3>
-              <div className="field">
-                <label>빛 번짐</label>
-                <input value={form.glare} onChange={handleField("glare")} placeholder="예: 야간 빛 번짐 심함" />
-              </div>
-              <div className="field">
-                <label>편위 분류</label>
-                <select value={form.deviationType} onChange={handleField("deviationType")}>
-                  <option value="">선택</option>
-                  <option value="정위">정위</option>
-                  <option value="외사위">외사위</option>
-                  <option value="내사위">내사위</option>
-                  <option value="상사위">상사위</option>
-                  <option value="하사위">하사위</option>
-                  <option value="외사시">외사시</option>
-                  <option value="내사시">내사시</option>
-                  <option value="좌안상사시">좌안상사시</option>
-                  <option value="우안상사시">우안상사시</option>
-                  <option value="좌안하사시">좌안하사시</option>
-                  <option value="우안하사시">우안하사시</option>
-                  <option value="기타">기타</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>커버 테스트</label>
-                <input
-                  value={form.coverTest}
-                  onChange={handlePrismField("coverTest")}
-                  onBlur={handlePrismBlur("coverTest")}
-                  placeholder="예: exo 4Δ"
-                />
-              </div>
-              <div className="field">
-                <label>입체시 검사 (란돌트)</label>
-                <input value={form.stereoTest} onChange={handleField("stereoTest")} placeholder="예: 60 arcsec" />
-              </div>
-              <div className="field">
-                <label>억제 검사 (워스포닷)</label>
-                <input value={form.suppressionTest} onChange={handleField("suppressionTest")} placeholder="예: 정상/억제" />
-              </div>
-              <div className="field">
-                <label>주시시차 검사</label>
-                <select value={form.fixationDisparity} onChange={handleField("fixationDisparity")}>
-                  <option value="">선택</option>
-                  <option value="말렛주시시차">말렛주시시차</option>
-                  <option value="웨슨카드">웨슨카드</option>
-                  <option value="기타">기타</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>주시시차 상세</label>
-                <input
-                  value={form.fixationDisparityDetail}
-                  onChange={handlePrismField("fixationDisparityDetail")}
-                  onBlur={handlePrismBlur("fixationDisparityDetail")}
-                  placeholder="예: 2Δ BI"
-                />
-              </div>
-              <div className="field">
-                <label>Prism 양</label>
-                <input
-                  value={form.prism}
-                  onChange={handlePrismField("prism")}
-                  onBlur={handlePrismBlur("prism")}
-                  placeholder="예: 2Δ BO"
-                />
-              </div>
-            </section>
-
-            <section className="card">
-              <h3>양안시 검사 2</h3>
-              <div className="field">
-                <label>NPC</label>
-                <input value={form.npc} onChange={handleField("npc")} placeholder="예: 8cm" />
-              </div>
-              <div className="field">
-                <label>PFV (원거리)</label>
-                <input value={form.pfvDistance} onChange={handleField("pfvDistance")} placeholder="예: 12/10/8" />
-              </div>
-              <div className="field">
-                <label>PFV (근거리)</label>
-                <input value={form.pfvNear} onChange={handleField("pfvNear")} placeholder="예: 20/15/10" />
-              </div>
-              <div className="field">
-                <label>NFV (원거리)</label>
-                <input value={form.nfvDistance} onChange={handleField("nfvDistance")} placeholder="예: 6/4/2" />
-              </div>
-              <div className="field">
-                <label>NFV (근거리)</label>
-                <input value={form.nfvNear} onChange={handleField("nfvNear")} placeholder="예: 12/10/8" />
-              </div>
-              <div className="field">
-                <label>AC/A 비</label>
-                <input value={form.acA} onChange={handleField("acA")} placeholder="예: 4:1" />
-              </div>
-              <div className="field">
-                <label>수평안위 (원거리)</label>
-                <div className="hline">
-                  <span className="hline__label">BI</span>
-                  <div className="hline__track">
-                    <div className="hline__center" />
-                    <span className="hline__zero">0</span>
-                    <div className="hline__marker" style={{ left: `${toLinePercent(form.distanceHorizontal)}%` }} />
-                  </div>
-                  <span className="hline__label">BO</span>
-                </div>
-                <div className="hline__inputs">
-                  <input
-                    type="range"
-                    min={-HLINE_MAX}
-                    max={HLINE_MAX}
-                    step="1"
-                    value={Number(form.distanceHorizontal || 0)}
-                    onChange={(event) => setForm((prev) => ({ ...prev, distanceHorizontal: event.target.value }))}
-                  />
-                  <input
-                    type="number"
-                    step="1"
-                    value={form.distanceHorizontal}
-                    onChange={handleField("distanceHorizontal")}
-                  />
-                  <span className="muted">{formatHorizontal(form.distanceHorizontal)}</span>
-                </div>
-              </div>
-              <div className="field">
-                <label>융합력 (원거리)</label>
-                <input value={form.fusionDistance} onChange={handleField("fusionDistance")} placeholder="예: 정상" />
-              </div>
-              <div className="field">
-                <label>수평안위 (근거리)</label>
-                <div className="hline">
-                  <span className="hline__label">BI</span>
-                  <div className="hline__track">
-                    <div className="hline__center" />
-                    <span className="hline__zero">0</span>
-                    <div className="hline__marker" style={{ left: `${toLinePercent(form.nearHorizontal)}%` }} />
-                  </div>
-                  <span className="hline__label">BO</span>
-                </div>
-                <div className="hline__inputs">
-                  <input
-                    type="range"
-                    min={-HLINE_MAX}
-                    max={HLINE_MAX}
-                    step="1"
-                    value={Number(form.nearHorizontal || 0)}
-                    onChange={(event) => setForm((prev) => ({ ...prev, nearHorizontal: event.target.value }))}
-                  />
-                  <input
-                    type="number"
-                    step="1"
-                    value={form.nearHorizontal}
-                    onChange={handleField("nearHorizontal")}
-                  />
-                  <span className="muted">{formatHorizontal(form.nearHorizontal)}</span>
-                </div>
-              </div>
-              <div className="field">
-                <label>융합력 (근거리)</label>
-                <input value={form.fusionNear} onChange={handleField("fusionNear")} placeholder="예: 정상" />
-              </div>
-              <div className="field">
-                <label>조절 근점 (NPA)</label>
-                <input value={form.accommodativeNearPoint} onChange={handleField("accommodativeNearPoint")} placeholder="예: 12cm" />
-              </div>
-              <div className="field">
-                <label>추가 메모</label>
-                <textarea value={form.specialNotes} onChange={handleField("specialNotes")} />
               </div>
             </section>
 
@@ -1065,20 +1123,25 @@ export default function App() {
                 <p>빛 번짐: {selected.payload.special.glare || "-"}</p>
                 <p>편위 분류: {selected.payload.special.deviationType || "-"}</p>
                 <p>커버 테스트: {selected.payload.special.coverTest || "-"}</p>
+                <p>원거리 수평사위: {formatHorizontal(selected.payload.special.distanceHorizontal)}</p>
+                <p>근거리 수평사위: {formatHorizontal(selected.payload.special.nearHorizontal)}</p>
+                <p>단안 최대조절력 R: {selected.payload.special.accommodativeAmplitudeRight || "-"}</p>
+                <p>단안 최대조절력 L: {selected.payload.special.accommodativeAmplitudeLeft || "-"}</p>
+                <p>NPC 분리점: {selected.payload.special.npcBreak || "-"}</p>
+                <p>NPC 회복점: {selected.payload.special.npcRecovery || "-"}</p>
+                <p>PFV (BO 프리즘): {selected.payload.special.pfv || "-"}</p>
+                <p>NFV (BI 프리즘): {selected.payload.special.nfv || "-"}</p>
+                <p>조절용이성 단안 R: {selected.payload.special.accommodativeFacilityMonoRight || "-"}</p>
+                <p>조절용이성 단안 L: {selected.payload.special.accommodativeFacilityMonoLeft || "-"}</p>
+                <p>조절용이성 (양안): {selected.payload.special.accommodativeFacilityBi || "-"}</p>
+                <p>AC/A 비: {selected.payload.special.acA || "-"}</p>
+                <p>NRA: {selected.payload.special.nra || "-"}</p>
+                <p>PRA: {selected.payload.special.pra || "-"}</p>
                 <p>입체시 검사: {selected.payload.special.stereoTest || "-"}</p>
                 <p>억제 검사: {selected.payload.special.suppressionTest || "-"}</p>
+                <p>버전스 용이성: {selected.payload.special.vergenceFacility || "-"}</p>
                 <p>주시시차 검사: {selected.payload.special.fixationDisparity || "-"}</p>
-                <p>주시시차 상세: {selected.payload.special.fixationDisparityDetail || "-"}</p>
-                <p>NPC: {selected.payload.special.npc || "-"}</p>
-                <p>PFV (원거리): {selected.payload.special.pfvDistance || "-"}</p>
-                <p>PFV (근거리): {selected.payload.special.pfvNear || "-"}</p>
-                <p>NFV (원거리): {selected.payload.special.nfvDistance || "-"}</p>
-                <p>NFV (근거리): {selected.payload.special.nfvNear || "-"}</p>
-                <p>AC/A 비: {selected.payload.special.acA || "-"}</p>
-                <p>수평안위 (원거리): {formatHorizontal(selected.payload.special.distanceHorizontal)}</p>
-                <p>융합력 (원거리): {selected.payload.special.fusionDistance || "-"}</p>
-                <p>수평안위 (근거리): {formatHorizontal(selected.payload.special.nearHorizontal)}</p>
-                <p>융합력 (근거리): {selected.payload.special.fusionNear || "-"}</p>
+                <p>추적운동성: {selected.payload.special.pursuits || "-"}</p>
                 <p>Prism: {selected.payload.special.prism || "-"}</p>
                 <p>조절 근점: {selected.payload.special.accommodativeNearPoint || "-"}</p>
                 <p>메모: {selected.payload.special.notes || "-"}</p>
